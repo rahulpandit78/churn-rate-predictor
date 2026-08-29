@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Churn Console</title>
+<style>
+  :root{
+    --bg: #0B1220;
+    --panel: #101A2C;
+    --line: #1E2C44;
+    --ink: #E6ECF5;
+    --dim: #8593AC;
+    --signal: #35D0BA;   /* stay / low risk */
+    --amber: #F2B138;    /* medium risk */
+    --alert: #FF5D5D;    /* high risk */
+    --mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, monospace;
+    --sans: 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--sans); min-height:100vh;
+  }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px; border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--signal); box-shadow:0 0 10px var(--signal);}
+  .brand span{font-family:var(--mono); letter-spacing:.08em; font-size:13px; color:var(--dim); text-transform:uppercase;}
+  .brand h1{font-size:16px; margin:0; font-weight:600;}
+  .status{font-family:var(--mono); font-size:11px; color:var(--dim);}
+  .status b{color:var(--signal);}
+
+  .wrap{max-width:1180px; margin:0 auto; padding:32px 28px 60px;}
+  .hero{margin-bottom:28px;}
+  .hero .eyebrow{font-family:var(--mono); font-size:12px; color:var(--signal); letter-spacing:.1em; text-transform:uppercase;}
+  .hero h2{font-size:30px; margin:8px 0 6px; font-weight:700; letter-spacing:-0.01em;}
+  .hero p{color:var(--dim); font-size:14px; max-width:560px; line-height:1.5;}
+
+  .grid{display:grid; grid-template-columns: 1.15fr 0.85fr; gap:20px;}
+  @media (max-width: 880px){ .grid{grid-template-columns:1fr;} }
+
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:22px;
+  }
+  .panel h3{
+    font-family:var(--mono); font-size:12px; text-transform:uppercase;
+    letter-spacing:.08em; color:var(--dim); margin:0 0 18px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel h3::before{content:''; width:4px; height:14px; background:var(--signal); display:inline-block; border-radius:2px;}
+
+  .field-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px 16px;}
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .field.span2{grid-column:1 / -1;}
+  label{font-size:11px; color:var(--dim); font-family:var(--mono); text-transform:uppercase; letter-spacing:.04em;}
+  select, input{
+    background:#0B1424; border:1px solid var(--line); color:var(--ink);
+    padding:9px 10px; border-radius:6px; font-family:var(--sans); font-size:13.5px;
+    outline:none; transition:border-color .15s;
+  }
+  select:focus, input:focus{border-color:var(--signal);}
+
+  .predict-btn{
+    margin-top:20px; width:100%; padding:13px; border:none; border-radius:7px;
+    background:var(--signal); color:#04211D; font-weight:700; font-size:14px;
+    cursor:pointer; letter-spacing:.02em; transition:transform .1s, box-shadow .15s;
+    font-family:var(--sans);
+  }
+  .predict-btn:hover{box-shadow:0 0 24px rgba(53,208,186,.35);}
+  .predict-btn:active{transform:scale(.99);}
+  .predict-btn:disabled{opacity:.5; cursor:not-allowed;}
+
+  /* --- signature element: signal-bar risk meter --- */
+  .meter-wrap{display:flex; flex-direction:column; align-items:center; padding:14px 0 6px;}
+  .bars{display:flex; align-items:flex-end; gap:6px; height:70px;}
+  .bar{width:16px; border-radius:3px 3px 0 0; background:#1E2C44; transition:background .4s ease, box-shadow .4s ease;}
+  .bar:nth-child(1){height:20%;}
+  .bar:nth-child(2){height:40%;}
+  .bar:nth-child(3){height:60%;}
+  .bar:nth-child(4){height:80%;}
+  .bar:nth-child(5){height:100%;}
+  .bar.lit{background:var(--fill,var(--signal)); box-shadow:0 0 12px var(--fill,var(--signal));}
+
+  .verdict{text-align:center; margin-top:16px;}
+  .verdict .pct{font-family:var(--mono); font-size:42px; font-weight:700; line-height:1;}
+  .verdict .label{font-family:var(--mono); font-size:12px; text-transform:uppercase; letter-spacing:.1em; color:var(--dim); margin-top:6px;}
+  .risk-pill{
+    display:inline-block; margin-top:12px; padding:5px 14px; border-radius:20px;
+    font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.06em;
+    border:1px solid var(--line);
+  }
+
+  .empty-state{color:var(--dim); font-size:13px; text-align:center; padding:40px 10px; line-height:1.6;}
+  .empty-state .glyph{font-size:28px; margin-bottom:10px; opacity:.5;}
+
+  .metrics-row{display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:18px;}
+  .metric{background:#0B1424; border:1px solid var(--line); border-radius:7px; padding:10px 12px;}
+  .metric .val{font-family:var(--mono); font-size:17px; font-weight:700;}
+  .metric .lbl{font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.05em; margin-top:2px;}
+
+  .footer-note{margin-top:22px; font-size:11.5px; color:var(--dim); font-family:var(--mono); text-align:center;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <span>Churn Console</span>
+  </div>
+  <div class="status">MODEL: <b id="model-name">—</b> · ROC-AUC <b id="model-auc">—</b></div>
+</div>
+
+<div class="wrap">
+  <div class="hero">
+    <div class="eyebrow">Subscriber Retention</div>
+    <h2>Customer Churn Risk Predictor</h2>
+    <p>Enter a subscriber's profile and usage pattern to estimate their probability of churning, powered by a scikit-learn model trained on the Telco Customer Churn dataset.</p>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h3>Customer Profile</h3>
+      <div class="field-grid" id="form-fields"></div>
+      <button class="predict-btn" id="predict-btn" onclick="runPrediction()">Run Prediction</button>
+    </div>
+
+    <div class="panel">
+      <h3>Churn Risk</h3>
+      <div id="result-area">
+        <div class="empty-state">
+          <div class="glyph">◔</div>
+          Fill in the customer profile and run a prediction to see the churn risk signal here.
+        </div>
+      </div>
+      <div class="metrics-row" id="metrics-row" style="display:none;">
+        <div class="metric"><div class="val" id="m-accuracy">—</div><div class="lbl">Accuracy</div></div>
+        <div class="metric"><div class="val" id="m-precision">—</div><div class="lbl">Precision</div></div>
+        <div class="metric"><div class="val" id="m-f1">—</div><div class="lbl">F1 Score</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-note">Customer Churn Prediction — Python · Pandas · NumPy · Scikit-learn · FastAPI</div>
+</div>
+
+<script>
+const API = ''; // same-origin (FastAPI serves this file)
+
+const FIELD_ORDER = [
+  'gender','SeniorCitizen','Partner','Dependents','tenure',
+  'PhoneService','MultipleLines','InternetService','OnlineSecurity','OnlineBackup',
+  'DeviceProtection','TechSupport','StreamingTV','StreamingMovies',
+  'Contract','PaperlessBilling','PaymentMethod','MonthlyCharges','TotalCharges'
+];
+const SPAN2 = new Set(['InternetService','Contract','PaymentMethod']);
+const NUMERIC_INPUTS = new Set(['tenure','MonthlyCharges','TotalCharges']);
+const INTEGER_INPUTS = new Set(['tenure']);
+const BINARY01 = new Set(['SeniorCitizen']);
+
+let SCHEMA = null;
+let METRICS = null;
+
+async function loadSchema(){
+  const [schemaRes, metricsRes] = await Promise.all([
+    fetch(`${API}/api/schema`), fetch(`${API}/api/metrics`)
+  ]);
+  SCHEMA = await schemaRes.json();
+  METRICS = await metricsRes.json();
+
+  document.getElementById('model-name').textContent = METRICS.best_model;
+  document.getElementById('model-auc').textContent = METRICS.all_results[METRICS.best_model].roc_auc.toFixed(3);
+
+  const best = METRICS.all_results[METRICS.best_model];
+  document.getElementById('m-accuracy').textContent = (best.accuracy*100).toFixed(1)+'%';
+  document.getElementById('m-precision').textContent = (best.precision*100).toFixed(1)+'%';
+  document.getElementById('m-f1').textContent = (best.f1_score*100).toFixed(1)+'%';
+
+  buildForm();
+}
+
+function buildForm(){
+  const container = document.getElementById('form-fields');
+  container.innerHTML = '';
+
+  FIELD_ORDER.forEach(name => {
+    const field = document.createElement('div');
+    field.className = 'field' + (SPAN2.has(name) ? ' span2' : '');
+
+    const label = document.createElement('label');
+    label.textContent = name.replace(/([A-Z])/g, ' $1').trim();
+    field.appendChild(label);
+
+    if (BINARY01.has(name)) {
+      const sel = document.createElement('select');
+      sel.id = 'f_'+name;
+      [[0,'No'],[1,'Yes']].forEach(([v,t])=>{
+        const opt = document.createElement('option'); opt.value=v; opt.textContent=t;
+        sel.appendChild(opt);
+      });
+      field.appendChild(sel);
+    } else if (NUMERIC_INPUTS.has(name)) {
+      const inp = document.createElement('input');
+      const isInt = INTEGER_INPUTS.has(name);
+      inp.type = 'number'; inp.step = isInt ? '1' : '0.01';
+      if (isInt) inp.min = '0';
+      inp.id = 'f_'+name;
+      const range = SCHEMA.numeric_ranges[name];
+      const mean = range ? range.mean : 0;
+      inp.value = isInt ? Math.round(mean) : Math.round(mean*100)/100;
+      field.appendChild(inp);
+    } else if (SCHEMA.categorical_options[name]) {
+      const sel = document.createElement('select');
+      sel.id = 'f_'+name;
+      SCHEMA.categorical_options[name].forEach(v => {
+        const opt = document.createElement('option'); opt.value=v; opt.textContent=v;
+        sel.appendChild(opt);
+      });
+      field.appendChild(sel);
+    }
+    container.appendChild(field);
+  });
+}
+
+function collectPayload(){
+  const payload = {};
+  FIELD_ORDER.forEach(name => {
+    const el = document.getElementById('f_'+name);
+    let val = el.value;
+    if (INTEGER_INPUTS.has(name) || BINARY01.has(name)) {
+      val = parseInt(val, 10);
+      if (Number.isNaN(val)) val = 0;
+    } else if (NUMERIC_INPUTS.has(name)) {
+      val = Number(val);
+      if (Number.isNaN(val)) val = 0;
+    }
+    payload[name] = val;
+  });
+  return payload;
+}
+
+function riskColor(level){
+  if (level === 'High') return 'var(--alert)';
+  if (level === 'Medium') return 'var(--amber)';
+  return 'var(--signal)';
+}
+
+async function runPrediction(){
+  const btn = document.getElementById('predict-btn');
+  btn.disabled = true; btn.textContent = 'Scoring…';
+
+  try{
+    const res = await fetch(`${API}/api/predict`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(collectPayload())
+    });
+    if(!res.ok) throw new Error((await res.json()).detail || 'Prediction failed');
+    const data = await res.json();
+    renderResult(data);
+  }catch(err){
+    document.getElementById('result-area').innerHTML =
+      `<div class="empty-state" style="color:var(--alert)">⚠ ${err.message}</div>`;
+  }finally{
+    btn.disabled = false; btn.textContent = 'Run Prediction';
+  }
+}
+
+function renderResult(data){
+  const pct = Math.round(data.churn_probability * 100);
+  const color = riskColor(data.risk_level);
+  const litBars = Math.max(1, Math.round(data.churn_probability * 5));
+
+  let bars = '';
+  for(let i=1;i<=5;i++){
+    bars += `<div class="bar ${i<=litBars?'lit':''}" style="--fill:${color}"></div>`;
+  }
+
+  document.getElementById('result-area').innerHTML = `
+    <div class="meter-wrap">
+      <div class="bars">${bars}</div>
+      <div class="verdict">
+        <div class="pct" style="color:${color}">${pct}%</div>
+        <div class="label">Probability of Churn</div>
+        <div class="risk-pill" style="color:${color}; border-color:${color}66;">${data.risk_level} Risk · Predicted: ${data.churn_prediction}</div>
+      </div>
+    </div>
+  `;
+  document.getElementById('metrics-row').style.display = 'grid';
+}
+
+loadSchema();
+</script>
+</body>
+</html>
